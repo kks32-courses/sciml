@@ -1,0 +1,31 @@
+order 1 global convergence rates = [0.93844267 0.9681225 ]
+order 1 local convergence rates = [2.02434703 2.01209779]
+order 2 global convergence rates = [1.9453742  1.97279722]
+order 2 local convergence rates = [3.01823788 3.00906773]
+order 4 global convergence rates = [3.9399953  3.96997052]
+order 4 local convergence rates = [5.01213049 5.006036  ]
+constraint x+y=b, optimal value and multiplier = V=b^2/2, lambda=V'=b
+nonsymmetric residual gradient = [0.10108242 0.3165947 ]
+nonsymmetric residual finite difference = [0.10108242 0.3165947 ]
+rod symbolic source derivative checks = constant and linear source perturbations passed
+rod normalized loss at s=2 = 1/60
+ODE parameter gradient = [ 0.43118812 -0.0373862   0.55083059]
+ODE parameter finite difference = [ 0.43118812 -0.0373862   0.55083059]
+ODE initial-state gradient = [0.58303608 0.43590416]
+ODE initial-state finite difference = [0.58303608 0.43590416]
+ODE initial- and final-time gradients = [0.24171903 0.06354217]
+ODE endpoint-time finite differences = [0.24171903 0.06354217]
+parameter-dependent initial-state gradient = [ 0.73837779 -0.03772167  0.58738294]
+multiple-observation adjoint gradient = [0.74471501 0.07454271 0.79634009]
+multiple-observation finite difference = [0.74471501 0.07454271 0.79634009]
+Euler 8-step gradient and continuous gradient = [np.float64(2.1493963247586203), np.float64(2.309684118444391)]
+Euler 32-step gradient and continuous gradient = [np.float64(2.2677020899975338), np.float64(2.309684118444391)]
+Euler 128-step gradient and continuous gradient = [np.float64(2.2990624904946286), np.float64(2.309684118444391)]
+Gaussian ELBO and exact log evidence = [np.float64(-1.2385822038999568), np.float64(-1.2385822038999568)]
+constant-intensity ordered-event log likelihood = -0.9205584583201643
+nonorthogonal Gram matrix = [[0.75   0.625 ]
+ [0.625  1.5625]]
+inner products and least-squares coefficients = [[0.875, -0.3125], [2.0, -1.0]]
+averaged separate trajectories versus combined-field trajectory = [np.float64(1.5430806348152437), 1.0]
+forward-Euler harmonic-oscillator energy ratio = 1.0099999999999996
+scope = These checks test analytic examples and numerical identities. They do not certify all ODEs, learned models, solvers, or datasets.

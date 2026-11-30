@@ -3,7 +3,7 @@
 % CC BY-NC-SA 4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)
 %**************************************************************************************
 
-\documentclass[notes]{beamer}
+\documentclass{beamer}
 
 \mode<presentation> {
 
@@ -107,20 +107,18 @@ University of Texas at Austin \\
 \begin{frame}
 \frametitle{The ResNet Formula}
 
-A residual network transforms hidden states layer by layer:
+A residual block updates its hidden state through
+\[
+h_{k+1}=h_k+\Delta t\,f(h_k,t_k,\theta),\qquad t_k=k\Delta t.
+\]
+The usual residual update corresponds to $\Delta t=1$.
 
-\begin{equation}
-h_{t+1} = h_t + f(h_t, \theta_t)
-\end{equation}
-
-where $t \in \{0, 1, \ldots, T\}$ indexes the layers.
-
-\vspace{0.5cm}
-
-\begin{block}{The Key Question}
-What happens as we add more layers ($T \to \infty$) and take smaller steps?
+\begin{block}{A continuous-depth limit}
+Refine a fixed interval with $\Delta t=T/N$.
+The increments must scale with $\Delta t$, and the blocks must sample a common sufficiently regular vector field.
 \end{block}
 
+Increasing the number of arbitrary residual blocks alone does not establish an ODE limit.
 
 \end{frame}
 
@@ -128,22 +126,16 @@ What happens as we add more layers ($T \to \infty$) and take smaller steps?
 \begin{frame}
 \frametitle{The Euler Connection}
 
-The ResNet update is the \textbf{Euler discretization} of an ODE:
+The scaled residual update is forward Euler for
+\[
+\frac{dh}{dt}=f(h(t),t,\theta),\qquad h(0)=h_0.
+\]
+For a Lipschitz vector field and a sufficiently smooth solution, Euler approximations converge as $\Delta t\to0$.
 
-\begin{equation}
-\frac{dh(t)}{dt} = f(h(t), t, \theta)
-\end{equation}
-
-\vspace{0.5cm}
-
-\begin{alertblock}{Key Insight}
-A ResNet with infinitely many infinitesimal layers $\equiv$ solving an ODE
-\end{alertblock}
-
-\vspace{0.5cm}
-
-Instead of specifying discrete layers, we parameterize the \textbf{derivative} of the hidden state using a neural network.
-
+\begin{block}{What the network represents}
+The neural network parameterizes the derivative $f$.
+The numerical solver approximates the resulting state trajectory.
+\end{block}
 
 \end{frame}
 
@@ -160,11 +152,38 @@ Instead of specifying discrete layers, we parameterize the \textbf{derivative} o
 
 %------------------------------------------------
 \begin{frame}
-	\frametitle{ResNet vs ODE}
+\frametitle{A State Derivative and a Residual Update}
 
-	\begin{center}
-		\includegraphics[width=0.7\textwidth]{figs/resent-neuralode-arch.png}
-	\end{center}
+The ODE network returns a state derivative,
+\[
+\frac{dx}{dt}=f(x,t,\theta).
+\]
+\begin{center}
+\begin{tikzpicture}[>=stealth,thick]
+\node (x) at (0,0) {$x(t),t$};
+\node[draw,fill=blue!20,minimum width=1.5cm,minimum height=.7cm] (f) at (2.7,0) {$f$};
+\node (out) at (5.4,0) {$\dot x(t)$};
+\draw[->] (x)--(f);
+\draw[->] (f)--(out);
+\end{tikzpicture}
+\end{center}
+
+An Euler step adds a scaled derivative to the current state,
+\[
+x_{k+1}=x_k+\Delta t\,f(x_k,t_k,\theta).
+\]
+\begin{center}
+\begin{tikzpicture}[>=stealth,thick]
+\node (x) at (0,0) {$x_k$};
+\node[draw,fill=blue!20,minimum width=1.5cm,minimum height=.7cm] (f) at (2.3,0) {$\Delta t\,f$};
+\node[draw,circle,fill=blue!20] (sum) at (4.7,0) {$+$};
+\node (out) at (6.4,0) {$x_{k+1}$};
+\draw[->] (x)--(f);
+\draw[->] (f)--(sum);
+\draw[->] (sum)--(out);
+\draw[->] (x) |- (4.7,.7)--(sum);
+\end{tikzpicture}
+\end{center}
 
 \end{frame}
 
@@ -182,15 +201,15 @@ x_{k+1} = x_k + \int_{t=t_k}^{t=t_{k+1}} f(x(\tau), \tau, \theta) \, d\tau
 
 \vspace{0.3cm}
 
-\textbf{The Problem:} We can't compute this integral analytically!
+A general neural vector field need not have an analytic solution.
 
 \vspace{0.3cm}
 
 \textbf{The Solution:} Numerical integration schemes approximate this integral
 
 \begin{itemize}
-    \item \textbf{Euler (ResNet):} Simplest approximation, worst accuracy
-    \item \textbf{Runge-Kutta:} Better approximations, higher accuracy
+    \item \textbf{Euler (scaled residual update)}. First-order global accuracy
+    \item \textbf{Higher-order Runge--Kutta methods}. Higher order under smoothness assumptions
     \item \textbf{Adaptive methods:} Adjust step size automatically
 \end{itemize}
 
@@ -233,7 +252,8 @@ With $\Delta t = 1$: $x_{k+1} = x_k + f(x_k, \theta)$ \quad $\leftarrow$ ResNet!
 \textbf{Properties:}
 \begin{itemize}
     \item One function evaluation per step
-    \item First-order accurate: error $\mathcal{O}(\Delta t^2)$
+    \item Global error $\mathcal{O}(\Delta t)$ on a fixed time interval
+    \item One-step local error $\mathcal{O}(\Delta t^2)$ from the exact state
     \item Simple but can be unstable
 \end{itemize}
 
@@ -243,14 +263,16 @@ With $\Delta t = 1$: $x_{k+1} = x_k + f(x_k, \theta)$ \quad $\leftarrow$ ResNet!
 %------------------------------------------------
 \begin{frame}
 \frametitle{Integration Schemes: Midpoint (2nd Order)}
+\small
 
 \textbf{Midpoint Method (2nd order Runge-Kutta):}
 \begin{align}
 k_1 &= f(x_k, t_k, \theta) \\
-x_{k+1} &= x_k + \Delta t \cdot f(x_k + \tfrac{\Delta t}{2} k_1, t_k + \tfrac{\Delta t}{2}, \theta)
+k_2 &= f(x_k + \tfrac{\Delta t}{2} k_1, t_k + \tfrac{\Delta t}{2}, \theta) \\
+x_{k+1} &= x_k + \Delta t\,k_2
 \end{align}
 
-\vspace{0.3cm}
+\vspace{0.12cm}
 
 \begin{center}
 \begin{tikzpicture}[
@@ -268,23 +290,24 @@ x_{k+1} &= x_k + \Delta t \cdot f(x_k + \tfrac{\Delta t}{2} k_1, t_k + \tfrac{\D
     \node (output) at (11.5,0) {$x_{k+1}$};
 
     \draw[arrow] (input) -- (f1);
-    \draw[arrow] (f1) -- (add1) node[midway, above, font=\tiny] {$0.5 k_1$};
+    \draw[arrow] (f1) -- (add1) node[midway, above, font=\tiny] {$\frac{\Delta t}{2} k_1$};
     \draw[arrow] (add1) -- (mid);
     \draw[arrow] (mid) -- (f2);
-    \draw[arrow] (f2) -- (add2) node[midway, above, font=\tiny] {$f(x_{k+\frac{1}{2}})$};
+    \draw[arrow] (f2) -- (add2) node[midway, above, font=\tiny] {$\Delta t\,k_2$};
     \draw[arrow] (add2) -- (output);
     \draw[arrow] (input) |- ($(add1.west) + (0,0.5)$) -- (add1.north west);
     \draw[arrow] (input) to[out=-20, in=-160] ($(add2.west) + (0,-0.3)$) -- (add2.south west);
 \end{tikzpicture}
 \end{center}
 
-\vspace{0.3cm}
+\vspace{0.12cm}
 
 \textbf{Properties:}
 \begin{itemize}
     \item Two function evaluations per step
-    \item Second-order accurate: error $\mathcal{O}(\Delta t^3)$
-    \item Much more accurate than Euler for same $\Delta t$
+    \item Global error $\mathcal{O}(\Delta t^2)$ on a fixed time interval
+    \item One-step local error $\mathcal{O}(\Delta t^3)$ from the exact state
+    \item These orders assume sufficient smoothness and stable integration
 \end{itemize}
 
 
@@ -308,9 +331,9 @@ x_{k+1} &= x_k + \frac{\Delta t}{6}(k_1 + 2k_2 + 2k_3 + k_4)
 \textbf{Properties:}
 \begin{itemize}
     \item Four function evaluations per step
-    \item Fourth-order accurate: error $\mathcal{O}(\Delta t^5)$
-    \item Industry standard for non-stiff ODEs
-    \item Much more stable than Euler/Midpoint
+    \item Global error $\mathcal{O}(\Delta t^4)$ for a smooth solution
+    \item One-step local error $\mathcal{O}(\Delta t^5)$ from the exact state
+    \item Explicit RK4 still has a bounded stability region
 \end{itemize}
 
 
@@ -328,7 +351,7 @@ x_{k+1} &= x_k + \frac{\Delta t}{6}(k_1 + 2k_2 + 2k_3 + k_4)
     \item Discrete transformations
     \item Fixed number of layers $T$
     \item $x_{k+1} = x_k + f(x_k, \theta_k)$
-    \item Memory: $\mathcal{O}(T)$
+    \item Direct backpropagation stores layer states
     \item Evenly spaced time steps
 \end{itemize}
 
@@ -338,7 +361,7 @@ x_{k+1} &= x_k + \frac{\Delta t}{6}(k_1 + 2k_2 + 2k_3 + k_4)
     \item Continuous dynamics
     \item Adaptive depth
     \item $\frac{dx}{dt} = f(x(t), t, \theta)$
-    \item Memory: $\mathcal{O}(1)$
+    \item Adjoint can avoid storing every solver step
     \item Irregular time steps OK
 \end{itemize}
 
@@ -377,31 +400,21 @@ x_{k+1} &= x_k + \frac{\Delta t}{6}(k_1 + 2k_2 + 2k_3 + k_4)
 \begin{frame}
 \frametitle{Memory Efficiency: The Adjoint Method}
 
-\textbf{Standard Backpropagation:}
-\begin{itemize}
-    \item Store all intermediate layer activations
-    \item Memory: $\mathcal{O}(L)$ where $L$ = number of layers
-\end{itemize}
+For a terminal loss $L=L(h(t_1))$, define the column adjoint
+\[
+\lambda(t)=\nabla_{h(t)}L.
+\]
+Its equation and terminal condition are
+\[
+\frac{d\lambda}{dt}=-f_h(h(t),t,\theta)^T\lambda,
+\qquad \lambda(t_1)=\nabla_hL(h(t_1)).
+\]
+The Jacobian $f_h$ has entries $\partial f_i/\partial h_j$.
 
-\vspace{0.5cm}
-
-\textbf{Adjoint Method:}
-\begin{itemize}
-    \item Solve a second ODE backwards in time
-    \item Recompute forward states during backward pass
-    \item Memory: $\mathcal{O}(1)$ independent of depth
-\end{itemize}
-
-\vspace{0.3cm}
-
-The adjoint state $\lambda(t) = \frac{\partial L}{\partial h(t)}$ evolves as:
-
-\begin{equation}
-\frac{d\lambda(t)}{dt} = -\lambda(t)^T \frac{\partial f(h(t), t, \theta)}{\partial h}
-\end{equation}
-
-
-
+\begin{block}{Memory qualification}
+Reconstructing the forward trajectory can avoid storage proportional to the number of internal solver steps.
+States, parameters, gradient accumulators, and any checkpoints still require memory.
+\end{block}
 
 \end{frame}
 
@@ -471,7 +484,7 @@ How do we compute gradients through the ODE solver without storing all intermedi
     \item Geometrically: find the closest point on the line $x + y = 1$ to the origin
     \item Naive elimination: substitute $y = 1 - x$ and minimize $g(x) = x^2 + (1 - x)^2$
     \item Differentiate $g'(x) = 4x - 2$, set to zero: $x = 1/2$ and $y = 1/2$
-    \item Works in tiny problems, but elimination explodes with many constraints/variables
+    \item Explicit elimination can be impractical for many coupled constraints
 \end{itemize}
 
 \begin{block}{Observation}
@@ -484,32 +497,20 @@ We need a reusable way to enforce constraints without eliminating variables one-
 \begin{frame}
 \frametitle{Step 2: Lagrange Multipliers Refresher}
 
-Introduce a multiplier $\lambda$ and form
+Use the same sign convention as the worked notebook,
 \[
-\mathcal{L}(x, y, \lambda) = x^2 + y^2 + \lambda(x + y - 1).
+\mathcal L=x^2+y^2-\lambda(x+y-1).
 \]
-
-\vspace{0.3cm}
-
-Stationarity $\nabla \mathcal{L} = 0$ gives
+Stationarity gives
 \[
-2x + \lambda = 0,\qquad 2y + \lambda = 0,\qquad x + y - 1 = 0.
+2x-\lambda=0,\qquad 2y-\lambda=0,\qquad x+y=1.
 \]
+Thus $x=y=1/2$ and $\lambda=1$.
 
-\begin{itemize}
-    \item $\partial \mathcal{L}/\partial x = 2x + \lambda = 0$ (gradient in $x$ direction)
-    \item $\partial \mathcal{L}/\partial y = 2y + \lambda = 0$ (gradient in $y$ direction)
-    \item $\partial \mathcal{L}/\partial \lambda = x + y - 1 = 0$ (enforces the constraint)
-\end{itemize}
-
-\begin{enumerate}
-    \item From $2x + \lambda = 0$ and $2y + \lambda = 0$ we get $x = -\lambda/2$ and $y = -\lambda/2$.
-    \item Substitute into the constraint: $x + y - 1 = -\lambda - 1 = 0$.
-    \item Therefore $\lambda = -1$ and $x = y = 1/2$.
-\end{enumerate}
-
-\begin{block}{Takeaway}
-$\lambda$ tells us how sensitive the optimum is to the constraint $x + y = 1$. Relaxing the constraint by $\varepsilon$ would change the optimum by roughly $-\lambda\,\varepsilon$.
+\begin{block}{Sensitivity of the optimal value}
+For the constraint $x+y=b$, the optimal value is $V(b)=b^2/2$.
+The multiplier satisfies $\lambda=b=V'(b)$.
+At $b=1$, changing the right-hand side by $\varepsilon$ changes $V$ by $\varepsilon+\mathcal O(\varepsilon^2)$.
 \end{block}
 
 \end{frame}
@@ -518,21 +519,20 @@ $\lambda$ tells us how sensitive the optimum is to the constraint $x + y = 1$. R
 \begin{frame}
 \frametitle{Step 3: Introduce Parameters and Sensitivities}
 
-Consider a general design parameter $s$:
+A forward model determines a state $u(s)$ from parameters $s$ through
 \[
-\min_{x} \; f(x, s) \quad \text{s.t.} \quad c(x, s) = 0.
+c(u,s)=0.
 \]
+An inverse problem minimizes $J(u(s),s)$ with respect to $s$.
+The state need only satisfy the forward equations at the current parameter guess.
 
-\begin{itemize}
-    \item We already know how to find $x^\star(s)$.
-    \item New question: how does the optimal value change as we change $s$?
-    \item We want the sensitivity $df/ds$ evaluated at the optimum.
-\end{itemize}
-
-\begin{block}{Motivating Example}
-Heated rod: $-u''(x) = s(x)$ with $u(0)=u(1)=0$, and cost
-$J = \int_0^1 (u - u_{\text{target}})^2 \, dx$.
+\begin{block}{The derivative needed for an update}
+Compute the total gradient of $J$ with respect to $s$.
+The state changes implicitly through $c$, and $J$ may also depend explicitly on $s$.
 \end{block}
+
+For the rod, $c=-u''-s$ with fixed endpoint temperatures, and
+$J=\frac12\int_0^1(u-u_{\rm target})^2\,dx$.
 
 \end{frame}
 
@@ -547,12 +547,12 @@ $J = \int_0^1 (u - u_{\text{target}})^2 \, dx$.
 
 \textbf{Objective:}
 \[
-J(s) = \int_0^1 \big(u(x; s) - u_{\text{target}}(x)\big)^2 \, dx.
+J(s) = \frac12\int_0^1 \big(u(x; s) - u_{\text{target}}(x)\big)^2 \, dx.
 \]
 
 \begin{itemize}
     \item $s(x)$ controls heater strength along the rod.
-    \item We seek $dJ/ds(x)$: ``If I add heat here, how does the mismatch change?''
+    \item The $L^2$ gradient $\delta J/\delta s$ describes the effect of spatial source perturbations.''
 \end{itemize}
 
 \end{frame}
@@ -561,26 +561,22 @@ J(s) = \int_0^1 \big(u(x; s) - u_{\text{target}}(x)\big)^2 \, dx.
 \begin{frame}
 \frametitle{Naive Sensitivity Strategies}
 
-\begin{block}{Finite Differences}
-Solve the PDE twice:
-$u(s)$ and $u(s+\varepsilon)$, then
-$dJ/ds \approx \frac{J(s+\varepsilon) - J(s)}{\varepsilon}$.
-\begin{itemize}
-    \item Requires one extra PDE solve per component of $s$.
-    \item Prohibitively expensive when $s$ has many components.
-\end{itemize}
-\end{block}
-
-\begin{block}{Forward Sensitivity}
-Differentiate the constraint:
+Discretize the source with parameters $s_1,\ldots,s_P$.
+A forward finite difference for component $i$ uses
 \[
-\frac{\partial c}{\partial u}\frac{du}{ds} + \frac{\partial c}{\partial s} = 0.
+\frac{\partial J}{\partial s_i}\approx
+\frac{J(s+\varepsilon e_i)-J(s)}{\varepsilon}.
 \]
-Solve for $du/ds$, then plug into
-$dJ/ds = \frac{\partial J}{\partial u}\frac{du}{ds} + \frac{\partial J}{\partial s}$.
-\begin{itemize}
-    \item Still one large linear system \textbf{per component} of $s$.
-\end{itemize}
+After the baseline forward solve, this needs one perturbed solve per component.
+
+\begin{block}{Direct state sensitivities}
+Differentiating the residual at a feasible state gives
+\[
+c_u u_{,i}=-c_{s_i},\qquad
+\frac{dJ}{ds_i}=(\nabla_uJ)^Tu_{,i}+\frac{\partial J}{\partial s_i}.
+\]
+Each parameter generally requires a new right-hand-side solve.
+A matrix factorization can be reused.
 \end{block}
 
 \end{frame}
@@ -589,41 +585,44 @@ $dJ/ds = \frac{\partial J}{\partial u}\frac{du}{ds} + \frac{\partial J}{\partial
 \begin{frame}
 \frametitle{Adjoint Method in Three Lines}
 
-\textbf{First attempt (forward sensitivity):}
-\begin{align*}
-c(u, s) &= 0 \quad \Rightarrow \quad \frac{\partial c}{\partial u}\frac{du}{ds} + \frac{\partial c}{\partial s} = 0,\\
-\frac{du}{ds} &= -\left(\frac{\partial c}{\partial u}\right)^{-1}\frac{\partial c}{\partial s}, \\
-\frac{dJ}{ds} &= \frac{\partial J}{\partial u}\frac{du}{ds} + \frac{\partial J}{\partial s}.
-\end{align*}
-\textbf{Issue:} Need to solve this linear system \emph{once per component} of $s$.
 
-\vspace{0.25cm}
+Assume the state Jacobian $c_u$ is invertible.
+Let $S=\partial u/\partial s$ and use column gradients.
+Then
+\[
+c_uS=-c_s,\qquad
+\nabla_s^{\rm total}J=S^T\nabla_uJ+\nabla_s^{\rm partial}J.
+\]
+Substituting the sensitivity equation gives
+\[
+\nabla_s^{\rm total}J
+=\nabla_s^{\rm partial}J-c_s^Tc_u^{-T}\nabla_uJ.
+\]
+The inverse is notation for a linear solve.
+The vector $c_u^{-T}\nabla_uJ$ is shared by all parameter derivatives.
+
 \end{frame}
 
 %------------------------------------------------
 \begin{frame}
-\frametitle{Adjoint Method in Three Lines}
+\frametitle{One Adjoint Solve for a Scalar Objective}
 
-
-\textbf{Adjoint trick (one solve total):}
-\begin{enumerate}
-    \item Form $\mathcal{L}(u, s, \lambda) = J(u, s) + \lambda^\top c(u, s)$.
-    \item Set $\partial \mathcal{L}/\partial u = 0$:
-    \[
-    \frac{\partial J}{\partial u} + \lambda^\top \frac{\partial c}{\partial u} = 0
-    \quad \Rightarrow \quad
-    \left(\frac{\partial c}{\partial u}\right)^\top \lambda = -\frac{\partial J}{\partial u}.
-    \]
-    Solve this once for $\lambda$; it depends on $(u, s)$ but not on the dimension of $s$.
-    \item Stationarity in $s$ gives the gradient:
-    \[
-    \frac{dJ}{ds} = \frac{\partial J}{\partial s} + \lambda^\top \frac{\partial c}{\partial s}.
-    \]
-\end{enumerate}
-
-\begin{block}{Result}
-Solve \emph{one} adjoint system for $\lambda$ and reuse it to obtain all components of $dJ/ds$.
-\end{block}
+Define the Lagrangian with a negative residual term,
+\[
+\mathcal L(u,s,\lambda)=J(u,s)-\lambda^Tc(u,s).
+\]
+Choose $\lambda$ to cancel the state-sensitivity contribution,
+\[
+\nabla_u\mathcal L=\nabla_uJ-c_u^T\lambda=0
+\quad\Longrightarrow\quad c_u^T\lambda=\nabla_uJ.
+\]
+The total parameter gradient is then
+\[
+\boxed{\nabla_s^{\rm total}J=\nabla_s^{\rm partial}J-c_s^T\lambda.}
+\]
+One adjoint solve supplies the derivatives for one scalar objective.
+The contractions and their assembly still depend on the parameterization.
+Parameter stationarity is required only at an unconstrained interior optimum.
 
 \end{frame}
 
@@ -631,27 +630,21 @@ Solve \emph{one} adjoint system for $\lambda$ and reuse it to obtain all compone
 \begin{frame}
 \frametitle{Adjoint for the Heated Rod}
 
-\begin{itemize}
-    \item Constraint: $-\frac{d^2 u}{dx^2} = s(x)$.
-    \item Objective: $J = \int (u - u_{\text{target}})^2 dx$.
-\end{itemize}
-
-\textbf{Adjoint PDE} (stationarity w.r.t. $u$):
+For the state equation and squared-error objective,
 \[
--\frac{d^2 \lambda}{dx^2} = -2\big(u - u_{\text{target}}\big),
-\qquad \lambda(0) = \lambda(1) = 0.
+-u''=s,\qquad u(0)=u(1)=0,\qquad
+J=\frac12\int_0^1(u-u_{\rm target})^2\,dx,
 \]
-
-\textbf{Gradient (stationarity in $s$)}:
+the convention $\mathcal L=J-\int\lambda(-u''-s)\,dx$ gives
 \[
-\frac{dJ}{ds}(x) = -\lambda(x)
+-\lambda''=u-u_{\rm target},\qquad \lambda(0)=\lambda(1)=0.
 \]
-(we can flip the sign convention if we prefer to work with $+\lambda$).
-
-
-\begin{block}{Interpretation}
-$\lambda(x)$ tells us how helpful a unit of heat at $x$ would be in reducing the cost.
-\end{block}
+The source differential and its $L^2$ gradient are
+\[
+\delta J=\int_0^1\lambda\,\delta s\,dx,
+\qquad \boxed{\frac{\delta J}{\delta s}=\lambda.}
+\]
+A negative gradient value means an increase in the source reduces the loss to first order.
 
 \end{frame}
 
@@ -659,29 +652,23 @@ $\lambda(x)$ tells us how helpful a unit of heat at $x$ would be in reducing the
 \begin{frame}
 \frametitle{Deriving the Heated-Rod Adjoint (1/2)}
 
-\textbf{Constraint (state equation):}
+The state perturbation obeys $-\delta u''=\delta s$ and vanishes at both endpoints.
+Integration by parts twice gives
 \[
-c(u, s) = -\frac{d^2 u}{dx^2} - s(x) = 0.
+\begin{aligned}
+\int_0^1\lambda\,\delta s\,dx
+&=\int_0^1\lambda(-\delta u'')\,dx\\
+&=\left[-\lambda\,\delta u'+\lambda'\,\delta u\right]_0^1
+  +\int_0^1(-\lambda'')\,\delta u\,dx.
+\end{aligned}
 \]
+The endpoint values $\delta u$ vanish, but $\delta u'$ can vary.
+Choose $\lambda(0)=\lambda(1)=0$ to eliminate the remaining boundary term.
 
-\textbf{Objective:}
+Choosing $-\lambda''=u-u_{\rm target}$ then gives
 \[
-J(u) = \int_0^1 (u - u_{\text{target}})^2 \, dx.
-\]
-
-Form the Lagrangian
-\[
-\mathcal{L}(u, s, \lambda) = J(u) + \int_0^1 \lambda(x)\,c(u, s)\,dx.
-\]
-
-Stationarity with respect to $u$:
-\[
-\frac{\partial \mathcal{L}}{\partial u} = 2(u - u_{\text{target}}) - \frac{d^2 \lambda}{dx^2} = 0.
-\]
-
-\textbf{Resulting adjoint PDE:}
-\[
--\frac{d^2 \lambda}{dx^2} = -2(u - u_{\text{target}}), \quad \lambda(0)=\lambda(1)=0.
+\int_0^1\lambda\,\delta s\,dx
+=\int_0^1(u-u_{\rm target})\,\delta u\,dx=\delta J.
 \]
 
 \end{frame}
@@ -690,18 +677,22 @@ Stationarity with respect to $u$:
 \begin{frame}
 \frametitle{Deriving the Heated-Rod Adjoint (2/2)}
 
-Stationarity with respect to $s$ gives
+With $c(u,s)=-u''-s$, its source derivative is $c_s[\delta s]=-\delta s$.
+The adjoint formula therefore gives
 \[
-\frac{dJ}{ds}(x) = \frac{\partial J}{\partial s} + \lambda(x)\frac{\partial c}{\partial s} = -\lambda(x).
+\delta J=-\langle\lambda,c_s[\delta s]\rangle
+=\int_0^1\lambda(x)\,\delta s(x)\,dx.
 \]
-Throughout these slides we adopt the sign convention where the reported gradient is $-\lambda(x)$ so that increasing $s$ follows the negative adjoint direction.
+The source gradient is $\lambda$ throughout this deck.
+A descent step uses $s^{\rm new}=s-\eta\lambda$.
 
-\begin{block}{Summary}
-\begin{enumerate}
-    \item Solve the forward problem $-u'' = s$.
-    \item Solve the adjoint problem $-\lambda'' = -2(u - u_{\text{target}})$.
-    \item Use $\frac{dJ}{ds}(x) = \lambda(x)$ to update heater strengths.
-\end{enumerate}
+\begin{block}{Check against an analytic example}
+For $s=2$ and $u_{\rm target}=2x(1-x)$,
+\[
+u=x(1-x),\qquad
+\lambda=\frac{x^3}{6}-\frac{x^4}{12}-\frac{x}{12}<0\quad(0<x<1).
+\]
+Increasing the source reduces the loss to first order.
 \end{block}
 
 \end{frame}
@@ -717,7 +708,7 @@ Throughout these slides we adopt the sign convention where the reported gradient
 \end{itemize}
 
 
-\begin{block}{Key Analogy}
+\begin{block}{Discrete states and parameters}
 Weights $w_i$ play the role of $s_i$.
 Layer activations are the state $u$.
 The backward pass solves the discrete adjoint system.
@@ -729,27 +720,21 @@ The backward pass solves the discrete adjoint system.
 \begin{frame}
 \frametitle{Neural ODE Adjoint in Practice}
 
-\textbf{Forward dynamics:}
+Assume a terminal loss $L=L(z(t_1))$ and a fixed initial state.
+Use column adjoints and define $f_z=\partial f/\partial z$ and $f_\theta=\partial f/\partial\theta$.
+The forward and adjoint equations are
 \[
-\frac{dz}{dt} = f_\theta(z, t), \qquad z(t_0) = z_0.
+\begin{aligned}
+\dot z&=f(z,t,\theta),&z(t_0)&=z_0,\\
+\dot\lambda&=-f_z^T\lambda,&\lambda(t_1)&=\nabla_zL(z(t_1)).
+\end{aligned}
 \]
-
-\textbf{Adjoint dynamics:}
+For a loss with no explicit parameter dependence,
 \[
-\frac{d\lambda}{dt} = -\lambda^\top \frac{\partial f_\theta}{\partial z}, \qquad
-\lambda(t_1) = \frac{\partial \mathcal{L}}{\partial z(t_1)}.
+\boxed{\nabla_\theta L=\int_{t_0}^{t_1}f_\theta^T\lambda\,dt.}
 \]
-
-\textbf{Parameter gradient:}
-\[
-\frac{\partial \mathcal{L}}{\partial \theta} = -\int_{t_0}^{t_1} \lambda^\top
-\frac{\partial f_\theta}{\partial \theta}\, dt.
-\]
-
-
-\begin{block}{Practical Pipeline}
-One forward ODE solve for $z(t)$ + one backward adjoint ODE solve for $\lambda(t)$ = gradients for \emph{all} parameters with $\mathcal{O}(1)$ memory.
-\end{block}
+The negative sign appears when the limits are reversed,
+$\nabla_\theta L=-\int_{t_1}^{t_0}f_\theta^T\lambda\,dt$.
 
 \end{frame}
 
@@ -757,32 +742,47 @@ One forward ODE solve for $z(t)$ + one backward adjoint ODE solve for $\lambda(t
 \begin{frame}[fragile]
 \frametitle{Algorithm 1: Adjoint Sensitivity Method}
 
-\textbf{Input:} Dynamics $f$, loss $L$, initial state $h(t_0)$, times $t_0 < t_1$
+Assume $L=L(h(t_1))$ and an initial state $h_0$ independent of $\theta$.
+First solve forward and compute $\lambda(t_1)=\nabla_hL$.
+Set the parameter accumulator $q(t_1)=0$.
 
-\vspace{0.3cm}
+Integrate the augmented system from $t_1$ to $t_0$,
+\[
+\begin{aligned}
+\dot h &= f(h,t,\theta),\\
+\dot\lambda &= -f_h^T\lambda,\\
+\dot q &= -f_\theta^T\lambda.
+\end{aligned}
+\]
+Then $q(t_0)=\nabla_\theta L$ and $\lambda(t_0)=\nabla_{h_0}L$.
+With $h_0$ held fixed and no explicit time dependence in the loss,
+\[
+\frac{\partial L}{\partial t_0}=-\lambda(t_0)^Tf(h_0,t_0,\theta),\qquad
+\frac{\partial L}{\partial t_1}=\lambda(t_1)^Tf(h(t_1),t_1,\theta).
+\]
+Forward-state reconstruction can be unstable.
+Stored states or checkpoints can improve accuracy.
 
-\textbf{Forward Pass:}
-\begin{enumerate}
-    \item Solve ODE: $h(t_1) = h(t_0) + \int_{t_0}^{t_1} f(h(t), t, \theta) \, dt$
-    \item Compute loss: $L = L(h(t_1))$
-\end{enumerate}
+\end{frame}
 
-\vspace{0.3cm}
+%------------------------------------------------
+\begin{frame}
+\frametitle{Losses at Multiple Observation Times}
 
-\textbf{Backward Pass:} Define augmented state $s(t) = [\lambda(t), \frac{\partial L}{\partial \theta}(t), \frac{\partial L}{\partial t_0}(t)]$
+For a trajectory loss $L=\sum_{i=1}^M\ell_i(z(t_i))$, integrate the adjoint between observations.
+At each observation, add its loss derivative,
+\[
+\lambda(t_i^-)=\lambda(t_i^+)+\nabla_z\ell_i(z(t_i)).
+\]
+After the last observation set $\lambda(t_M^+)=0$.
+The parameter gradient integrates $f_\theta^T\lambda$ over all intervals.
 
-Initialize: $\lambda(t_1) = \frac{\partial L}{\partial h(t_1)}$, others zero
-
-\vspace{0.2cm}
-
-Solve augmented ODE backward from $t_1$ to $t_0$:
-\begin{align*}
-\frac{d\lambda(t)}{dt} &= -\lambda(t)^T \frac{\partial f(h(t), t, \theta)}{\partial h} \\
-\frac{d}{dt}\frac{\partial L}{\partial \theta} &= -\lambda(t)^T \frac{\partial f(h(t), t, \theta)}{\partial \theta} \\
-\frac{d}{dt}\frac{\partial L}{\partial t_0} &= -\lambda(t)^T f(h(t), t, \theta)
-\end{align*}
-
-
+\begin{block}{Continuous and discrete gradients}
+The continuous adjoint differentiates the ODE solution.
+Reverse-mode AD through the solver differentiates its discrete updates.
+At finite tolerances these gradients can differ.
+Checkpointing and tighter tolerances can reduce numerical disagreement.
+\end{block}
 
 \end{frame}
 
@@ -803,7 +803,7 @@ z(t_1) = \Phi(z(t_0), t_0, t_1, \theta) = z(t_0) + \int_{t_0}^{t_1} f(z(\tau), \
     \item $\Phi$ is the exact solution operator of the ODE
     \item Depends on initial condition $z(t_0)$, time interval, and parameters $\theta$
     \item Computed numerically via ODE solver (Euler, RK4, etc.)
-    \item Differentiable with respect to all inputs!
+    \item Differentiable in states and parameters when $f$ is $C^1$ and the solution exists on the interval
 \end{itemize}
 
 \vspace{0.3cm}
@@ -822,64 +822,40 @@ L = L(z(t_1)) = L(\Phi(z(t_0), t_0, t_1, \theta))
 \begin{frame}
 \frametitle{The Gradient Challenge}
 
-\textbf{What we want:} $\frac{dL}{d\theta}$ where $L = L(\Phi(z(t_0), t_0, t_1, \theta))$
-
-\vspace{0.3cm}
-
-\textbf{Chain rule attempt:}
-\begin{equation}
-\frac{dL}{d\theta} = \frac{\partial L}{\partial z(t_1)} \frac{\partial z(t_1)}{\partial \theta}
-\end{equation}
-
-\vspace{0.3cm}
-
-\textbf{The Problem:} Computing $\frac{\partial z(t_1)}{\partial \theta}$ requires tracking how parameters affect the entire trajectory!
-
-\begin{equation}
-\frac{\partial z(t_1)}{\partial \theta} = \frac{\partial}{\partial \theta}\left[z(t_0) + \int_{t_0}^{t_1} f(z(\tau), \tau, \theta) d\tau\right]
-\end{equation}
-
-This requires $\frac{\partial z(\tau)}{\partial \theta}$ for all $\tau \in [t_0, t_1]$ (the hidden states!)
-
-\vspace{0.3cm}
-
-\begin{alertblock}{The Core Issue}
-Can't pull $\frac{\partial}{\partial \theta}$ inside the integral because $z(\tau)$ itself depends on $\theta$!
-\end{alertblock}
-
+For a fixed initial state, let $S(t)=\partial z(t)/\partial\theta$.
+Differentiation can pass inside the solution integral under the usual smoothness assumptions.
+The chain rule gives
+\[
+S(t)=\int_{t_0}^t\left[f_z(z(\tau),\tau,\theta)S(\tau)
++f_\theta(z(\tau),\tau,\theta)\right]d\tau.
+\]
+Equivalently, the forward sensitivity equation is
+\[
+\dot S=f_zS+f_\theta,\qquad S(t_0)=0.
+\]
+For $d$ states and $P$ parameters, $S$ has $dP$ entries.
+The terminal gradient is $\nabla_\theta L=S(t_1)^T\nabla_zL$.
+An adjoint avoids evolving this entire matrix for a scalar loss.
 
 \end{frame}
 
 %------------------------------------------------
 \begin{frame}
-\frametitle{Lagrange Multipliers: The Setup}
+\frametitle{Lagrange Multipliers and the ODE Constraint}
 
-\textbf{Constrained Optimization:} Minimize $L(z(t_1))$ subject to $\frac{dz}{dt} = f(z, t, \theta)$
+Minimize $L(z(t_1))$ subject to $\dot z=f(z,t,\theta)$ and $z(t_0)=z_0$.
+The Lagrangian uses a multiplier for the dynamics,
+\[
+\mathcal L=L(z(t_1))
+-\int_{t_0}^{t_1}\lambda(t)^T[\dot z-f(z,t,\theta)]\,dt.
+\]
+At a feasible trajectory, the residual vanishes, so $\mathcal L=L$.
+Holding $\lambda$ fixed while differentiating along feasible trajectories gives the same total loss derivative.
 
-\vspace{0.3cm}
-
-\textbf{Key Idea:} Turn constraint into penalty using Lagrange multiplier $\lambda(t)$
-
-\begin{equation}
-\mathcal{L} = L(z(t_1)) - \int_{t_0}^{t_1} \lambda(t)^T \left[\frac{dz}{dt} - f(z(t), t, \theta)\right] dt
-\end{equation}
-
-\vspace{0.3cm}
-
-\textbf{Why This Helps:}
-\begin{itemize}
-    \item When constraint is satisfied: $\frac{dz}{dt} = f$ so integral = 0
-    \item Thus: $\mathcal{L} = L(z(t_1))$ (Lagrangian equals original loss)
-    \item So: $\frac{d\mathcal{L}}{d\theta} = \frac{dL}{d\theta}$ (what we want!)
-    \item But: We get to choose $\lambda(t)$ strategically!
-\end{itemize}
-
-\vspace{0.3cm}
-
-\begin{block}{The Strategy}
-Choose $\lambda(t)$ to eliminate the problematic $\frac{\partial z(\tau)}{\partial \theta}$ terms
+\begin{block}{Choosing the multiplier}
+The derivative contains state-sensitivity terms.
+The terminal condition and differential equation for $\lambda$ cancel those terms.
 \end{block}
-
 
 \end{frame}
 
@@ -914,23 +890,20 @@ Choose $\lambda(t)$ to eliminate the problematic $\frac{\partial z(\tau)}{\parti
 \begin{frame}
 \frametitle{Deriving the Adjoint Equation (Step 2)}
 
-\textbf{Take derivative with respect to $\theta$:}
-\begin{align}
-\frac{d\mathcal{L}}{d\theta} = &\frac{\partial L}{\partial z(t_1)} \frac{\partial z(t_1)}{\partial \theta} - \lambda(t_1)^T \frac{\partial z(t_1)}{\partial \theta} + \lambda(t_0)^T \frac{\partial z(t_0)}{\partial \theta} \\
-&+ \int_{t_0}^{t_1} \left[\frac{d\lambda}{dt}^T \frac{\partial z}{\partial \theta} + \lambda(t)^T \left(\frac{\partial f}{\partial z} \frac{\partial z}{\partial \theta} + \frac{\partial f}{\partial \theta}\right)\right] dt
-\end{align}
-
-\vspace{0.3cm}
-
-\textbf{Group terms with $\frac{\partial z}{\partial \theta}$:}
-\begin{align}
-\frac{d\mathcal{L}}{d\theta} = &\left(\frac{\partial L}{\partial z(t_1)} - \lambda(t_1)^T\right) \frac{\partial z(t_1)}{\partial \theta} \\
-&+ \int_{t_0}^{t_1} \left[\left(\frac{d\lambda}{dt}^T + \lambda(t)^T \frac{\partial f}{\partial z}\right) \frac{\partial z}{\partial \theta}\right] dt \\
-&+ \int_{t_0}^{t_1} \lambda(t)^T \frac{\partial f}{\partial \theta} dt
-\end{align}
-
-Note: $z(t_0)$ is fixed, so $\frac{\partial z(t_0)}{\partial \theta} = 0$
-
+Hold the multiplier fixed while varying $z$ and $\theta$.
+The first variation of the Lagrangian is
+\[
+\begin{aligned}
+\delta\mathcal L
+={}&(\nabla_zL-\lambda(t_1))^T\delta z(t_1)
+   +\lambda(t_0)^T\delta z(t_0)\\
+&+\int_{t_0}^{t_1}(\dot\lambda+f_z^T\lambda)^T\delta z\,dt\\
+&+\int_{t_0}^{t_1}\lambda^Tf_\theta\,\delta\theta\,dt.
+\end{aligned}
+\]
+The initial state is fixed, so $\delta z(t_0)=0$.
+Choosing $\lambda(t_1)=\nabla_zL$ and $\dot\lambda=-f_z^T\lambda$ eliminates the terms involving $\delta z$.
+The final integral determines the parameter gradient.
 
 \end{frame}
 
@@ -938,35 +911,22 @@ Note: $z(t_0)$ is fixed, so $\frac{\partial z(t_0)}{\partial \theta} = 0$
 \begin{frame}
 \frametitle{The Adjoint Solution: Making Terms Vanish}
 
-\textbf{Choose $\lambda(t)$ to eliminate all $\frac{\partial z}{\partial \theta}$ terms!}
+The terminal condition and adjoint equation are
+\[
+\lambda(t_1)=\nabla_zL,\qquad \dot\lambda=-f_z^T\lambda.
+\]
+For a fixed initial state and $L=L(z(t_1))$, the remaining variation gives
+\[
+\nabla_\theta L
+=\int_{t_0}^{t_1}f_\theta^T\lambda\,dt
+=-\int_{t_1}^{t_0}f_\theta^T\lambda\,dt.
+\]
 
-\vspace{0.3cm}
-
-\textbf{Boundary condition at $t_1$:}
-\begin{equation}
-\lambda(t_1)^T = \frac{\partial L}{\partial z(t_1)} \quad \Rightarrow \quad \text{Boundary term vanishes!}
-\end{equation}
-
-\vspace{0.3cm}
-
-\textbf{Dynamics of $\lambda(t)$ (adjoint equation):}
-\begin{equation}
-\frac{d\lambda}{dt}^T = -\lambda(t)^T \frac{\partial f}{\partial z} \quad \Rightarrow \quad \text{Integral term vanishes!}
-\end{equation}
-
-\vspace{0.3cm}
-
-\textbf{Final Gradient (what remains):}
-\begin{equation}
-\frac{dL}{d\theta} = \int_{t_0}^{t_1} \lambda(t)^T \frac{\partial f}{\partial \theta} dt = -\int_{t_1}^{t_0} \lambda(t)^T \frac{\partial f}{\partial \theta} dt
-\end{equation}
-
-\vspace{0.3cm}
-
-\begin{alertblock}{Key Result}
-$\lambda(t) =$ adjoint state, solve backward from $t_1$ to $t_0$, then compute gradient!
-\end{alertblock}
-
+\begin{block}{Additional dependencies}
+If $z_0=z_0(\theta)$, add $(\partial z_0/\partial\theta)^T\lambda(t_0)$.
+If the loss explicitly depends on $\theta$, add its partial parameter gradient.
+A running loss also contributes a source term to the adjoint equation.
+\end{block}
 
 \end{frame}
 
@@ -974,34 +934,18 @@ $\lambda(t) =$ adjoint state, solve backward from $t_1$ to $t_0$, then compute g
 \begin{frame}
 \frametitle{How Neural ODEs Automate This}
 
-\textbf{The Traditional Way (Impossible):}
-\begin{enumerate}
-    \item Derive adjoint equations by hand for your specific $f$
-    \item Compute Jacobians $\frac{\partial f}{\partial z}$ and $\frac{\partial f}{\partial \theta}$ analytically
-    \item Implement custom backward pass
-\end{enumerate}
+The backward system needs the transposed Jacobian products
+\[
+f_z^T\lambda,\qquad f_\theta^T\lambda.
+\]
+Reverse-mode AD computes these products from the code for $f$ without constructing the full Jacobians.
+Each evaluation requires arithmetic and temporary storage for the network's differentiation graph.
 
-\vspace{0.3cm}
-
-\textbf{The Neural ODE Way (Automatic):}
-\begin{enumerate}
-    \item Define $f(z, t, \theta)$ as a neural network in PyTorch/JAX
-    \item \textbf{Autodiff gives you $\frac{\partial f}{\partial z}$ and $\frac{\partial f}{\partial \theta}$ for FREE!}
-    \item Solve adjoint ODE using same ODE solver, but backward
-\end{enumerate}
-
-\vspace{0.3cm}
-
-\begin{block}{The Magic of Autodiff}
-\textbf{Vector-Jacobian Products (VJPs):} \\
-$\lambda(t)^T \frac{\partial f}{\partial z}$ and $\lambda(t)^T \frac{\partial f}{\partial \theta}$ \\
-computed via reverse-mode autodiff without forming full Jacobian!
+\begin{block}{What determines the work}
+The cost of a product depends on the network operations.
+The cost of the full adjoint solve also depends on its function evaluations, tolerances, and state reconstruction.
+There is no universal factor relating backward and forward solve times.
 \end{block}
-
-\vspace{0.3cm}
-
-\textbf{Complexity:} VJP costs $\approx$ 2-3× forward pass (not O(d²) for Jacobian!)
-
 
 \end{frame}
 
@@ -1009,28 +953,20 @@ computed via reverse-mode autodiff without forming full Jacobian!
 \begin{frame}
 \frametitle{Adjoint Method: Why $\mathcal{O}(1)$ Memory?}
 
-\textbf{Standard Backprop through ODE Solver:}
+Let $N$ be the number of internal solver steps, $d$ the state dimension, and $P$ the number of parameters.
+
 \begin{itemize}
-    \item Store all intermediate states $h(t_i)$ for $i = 1, \ldots, N$
-    \item $N$ depends on adaptive step size (could be 100s or 1000s)
-    \item Memory: $\mathcal{O}(N)$ where $N$ = number of function evaluations
+\item Direct reverse mode generally stores a computation graph whose size grows with $N$.
+\item An ideal continuous adjoint can reconstruct states without storing every step.
+\item The augmented state alone contains $h$, $\lambda$, and $q$, using $\mathcal O(d+P)$ memory.
+\item Stored observation states and checkpoints add memory.
 \end{itemize}
 
-\vspace{0.5cm}
-
-\textbf{Adjoint Method:}
-\begin{itemize}
-    \item Only store final state $h(t_1)$
-    \item During backward pass, recompute $h(t)$ as needed
-    \item Memory: $\mathcal{O}(1)$ -- just the current state!
-\end{itemize}
-
-\vspace{0.5cm}
-
-\begin{alertblock}{Trade-off}
-Memory $\mathcal{O}(1)$ but computation $\approx 2\times$ (one forward, one backward solve)
-\end{alertblock}
-
+\begin{block}{Meaning of constant memory}
+The ideal claim is independence from $N$, with $d$ and $P$ fixed.
+Dissipative dynamics can amplify reconstruction error backward in time.
+Checkpointing exchanges additional storage for improved reconstruction.
+\end{block}
 
 \end{frame}
 
@@ -1039,28 +975,24 @@ Memory $\mathcal{O}(1)$ but computation $\approx 2\times$ (one forward, one back
 \begin{frame}
 \frametitle{Hyperparameter Selection}
 
-\begin{block}{ODE Solver Tolerance}
-\begin{itemize}
-    \item \texttt{rtol}, \texttt{atol}: Control accuracy
-    \item Higher tolerance $\to$ faster but less accurate
-    \item Typical: \texttt{rtol=1e-3}, \texttt{atol=1e-4}
-\end{itemize}
+\begin{block}{Solver tolerance}
+Adaptive methods control an estimate of local error relative to
+$\texttt{atol}+\texttt{rtol}\,|h|$.
+This does not directly bound global state or gradient error.
+Check predictions and gradients as the tolerances decrease.
 \end{block}
 
-\begin{block}{Solver Method}
-\begin{itemize}
-    \item \textbf{Adaptive}: 'dopri5', 'adams' (recommended)
-    \item \textbf{Fixed-step}: 'euler', 'rk4' (for debugging)
-\end{itemize}
+\begin{block}{Step size and method}
+Forward Euler, midpoint, and RK4 have different accuracy and stability regions.
+Stiff dynamics may require a suitable implicit method.
+Fixed-step methods need a step size that resolves the dynamics.
 \end{block}
 
-\begin{block}{Integration Time}
-\begin{itemize}
-    \item Usually $T = 1.0$ (can be learned)
-    \item Longer $T$ $\to$ more expressive but slower
-\end{itemize}
+\begin{block}{Integration time}
+For autonomous dynamics, $\tau=t/T$ gives
+$dh/d\tau=T f(h,\theta)$ on $[0,1]$.
+Changing $T$ can therefore duplicate a scaling of the vector field.
 \end{block}
-
 
 \end{frame}
 
@@ -1070,70 +1002,55 @@ Memory $\mathcal{O}(1)$ but computation $\approx 2\times$ (one forward, one back
 \begin{frame}
 \frametitle{Latent ODEs for Irregular Time Series}
 
-\textbf{Challenge:} Irregular, sparse observations with variable time gaps
+Irregular observations have values $x_i$ at ordered times $t_i$.
+An encoder estimates the distribution of an initial latent state.
+A latent ODE evolves that state, and a decoder predicts observations.
 
-\vspace{0.3cm}
-
-\textbf{Approach:} Combine RNNs and ODEs
-\begin{itemize}
-    \item \textbf{Encoder (ODE-RNN):} Process observations backward in time
-    \item \textbf{Latent ODE:} Smooth dynamics in continuous time
-    \item \textbf{Decoder:} Generate predictions at any time
-\end{itemize}
-
-\vspace{0.3cm}
-
-\textbf{Key Innovation:} Poisson process prior for observation times
-\begin{equation}
-p(t_1, \ldots, t_N | z_0) = \prod_{i=1}^N \lambda(t_i | z_0) \exp\left(-\int_0^T \lambda(t | z_0) dt\right)
-\end{equation}
-
-Models \emph{when} observations occur, not just their values.
-
+\begin{block}{Optional model for observation times}
+Conditional on $z_0$, a Poisson process with positive intensity $\lambda(t\mid z_0)$ has log likelihood on $[0,T]$
+\[
+\log p(t_{1:N}\mid z_0)
+=\sum_{i=1}^N\log\lambda(t_i\mid z_0)
+-\int_0^T\lambda(t\mid z_0)\,dt.
+\]
+This term models the sampling times as well as the measured values.
+\end{block}
 
 \end{frame}
 
 %------------------------------------------------
 \begin{frame}
 \frametitle{Latent ODE Architecture Details}
+\small
 
-\begin{center}
-\textbf{Three-Component System}
-\end{center}
-
-\begin{block}{1. ODE-RNN Encoder (Backward)}
-Process observations $\{(t_i, x_i)\}_{i=1}^N$ in \emph{reverse} time order:
-$$h_i = \text{ODESolve}(h_{i+1}, t_{i+1} \to t_i) \quad \text{then} \quad h_i \leftarrow \text{RNN}(h_i, x_i)$$
-Output: Initial latent state $z_0 \sim q(z_0 | x_{1:N})$
+\begin{block}{ODE-RNN recognition model}
+Set $t_{N+1}=t_N$ and $h_{N+1}=0$.
+For $i=N,\ldots,1$, evolve and then assimilate,
+\[
+\widetilde h_i=\operatorname{ODESolve}(h_{i+1},t_{i+1},t_i),\qquad
+h_i=\operatorname{RNN}(\widetilde h_i,x_i).
+\]
+The updated hidden state determines $q_\phi(z_0\mid\mathcal D)$ for
+$\mathcal D=\{(t_i,x_i)\}_{i=1}^N$.
 \end{block}
 
-\begin{block}{2. Latent ODE Dynamics}
-Continuous evolution in latent space:
-$$\frac{dz(t)}{dt} = f_\theta(z(t), t)$$
+\begin{block}{Latent dynamics}
+Sample $z_0$ and solve $\dot z=f_\theta(z,t)$ from the fixed start time.
+The recognition model and generative model use separate vector fields.
 \end{block}
 
-\begin{block}{3. Decoder}
-Map latent states to observations: $p(x_i | z(t_i))$
+\begin{block}{Decoder}
+At each observation time, evaluate $p_\theta(x_i\mid z(t_i))$.
 \end{block}
 
-\note[item]{
-\textbf{Why Process Backward?} This is a key design choice! Processing observations backward in time naturally produces an initial condition $z_0$ that encodes the entire sequence. Think of it like reverse-engineering the initial state from the trajectory.
+\note{
+The recognition model processes observations in reverse time order to estimate the initial-state distribution.
+Between observations, an ODE evolves its hidden state through the elapsed time interval.
+At an observation, an RNN update incorporates the measured value.
 
-\textbf{The ODE-RNN Step:} At each observation time $t_i$ (going backward):
-\begin{enumerate}
-\item Evolve hidden state from $t_{i+1}$ to $t_i$ using an ODE: this accounts for the time gap
-\item Update with RNN cell using observation $x_i$: this incorporates the data
-\end{enumerate}
-
-This is different from standard RNNs which assume fixed time steps. The ODE naturally handles variable gaps!
-
-\textbf{Why This Architecture Works:}
-\begin{itemize}
-\item Encoder handles irregularity by explicitly modeling time via ODEs
-\item Latent space has smooth, continuous dynamics (good inductive bias)
-\item Can query $z(t)$ at any time, not just observation points
-\item Decoder can make predictions at arbitrary future times
-\end{itemize}
+The latent generative ODE uses a separate vector field from the recognition model.
+Given a sampled initial latent state, its solution determines decoder inputs at observation times.
+A continuous-time representation supports irregular sampling, but predictive and extrapolation accuracy still require validation.
 }
 
 
@@ -1143,33 +1060,23 @@ This is different from standard RNNs which assume fixed time steps. The ODE natu
 \begin{frame}
 \frametitle{Training Latent ODEs: The ELBO}
 
-\textbf{Evidence Lower Bound (ELBO):} Variational inference objective
+Condition on the observation times and let $\mathcal D=\{(t_i,x_i)\}_{i=1}^N$.
+The encoder approximates the posterior with $q_\phi(z_0\mid\mathcal D)$.
+Maximize the evidence lower bound,
+\[
+\begin{aligned}
+\mathcal L_{\rm ELBO}
+={}&\mathbb E_{q_\phi}\!\left[\sum_{i=1}^N\log p_\theta(x_i\mid z(t_i))\right]\\
+&-D_{\rm KL}\!\left(q_\phi(z_0\mid\mathcal D)\,\|\,p(z_0)\right).
+\end{aligned}
+\]
+For vector observations, one likelihood choice is
+$p_\theta(x_i\mid z(t_i))=\mathcal N(x_i;\mu_\theta(z(t_i)),\sigma^2I)$.
+The KL term regularizes the initial-state distribution.
+It does not guarantee accurate predictions or prevent overfitting.
 
-\vspace{0.3cm}
-
-\begin{equation}
-\mathcal{L}_{\text{ELBO}} = \underbrace{\mathbb{E}_{q(z_0|x)}[\sum_{i=1}^N \log p(x_i | z(t_i))]}_{\text{Reconstruction}} - \underbrace{D_{KL}(q(z_0|x) \| p(z_0))}_{\text{Regularization}}
-\end{equation}
-
-\vspace{0.3cm}
-
-\textbf{Component 1: Reconstruction Loss}
-\begin{itemize}
-\item Measures how well the model predicts observations
-\item $q(z_0|x)$: Encoder's posterior over initial state
-\item $z(t_i)$: Latent state at time $t_i$ via ODE
-\item Typically Gaussian: $\log p(x_i | z(t_i)) = \log \mathcal{N}(x_i | \mu(z(t_i)), \sigma^2)$
-\end{itemize}
-
-\textbf{Component 2: KL Divergence}
-\begin{itemize}
-\item Regularizes latent space to match prior $p(z_0) = \mathcal{N}(0, I)$
-\item Prevents overfitting and ensures smooth latent space
-\item Only computed at $t=0$, not entire trajectory!
-\end{itemize}
-
-
-
+If observation times are modeled jointly, also include
+$\mathbb E_{q_\phi}[\log p(t_{1:N}\mid z_0)]$ in the bound.
 
 \end{frame}
 
@@ -1177,136 +1084,93 @@ This is different from standard RNNs which assume fixed time steps. The ODE natu
 \begin{frame}
 \frametitle{Latent ODE: Handling Observation Times}
 
-\textbf{Innovation:} Model \emph{when} observations occur, not just their values
-
-\vspace{0.3cm}
-
-\textbf{Poisson Process Intensity:}
-\begin{equation}
-\lambda(t | z_0) = g_\psi(z(t))
-\end{equation}
-
-where $g_\psi$ is a neural network mapping latent states to observation rates.
-
-\vspace{0.3cm}
-
-\textbf{Joint Likelihood:}
-\begin{equation}
-p(\{x_i, t_i\}_{i=1}^N | z_0) = \underbrace{\prod_{i=1}^N p(x_i | z(t_i))}_{\text{observations}} \times \underbrace{\prod_{i=1}^N \lambda(t_i | z_0) \exp\left(-\int_0^T \lambda(t | z_0) dt\right)}_{\text{timing}}
-\end{equation}
-
-\vspace{0.3cm}
-
-The integral $\int_0^T \lambda(t | z_0) dt$ is computed by solving an ODE!
-
+The observation intensity must be nonnegative.
+A strictly positive parameterization is
+\[
+\lambda(t\mid z_0)=\log\!\left(1+\exp(g_\psi(z(t)))\right).
+\]
+For conditionally independent marks $x_i$, the joint log likelihood is
+\[
+\begin{aligned}
+\log p(\mathcal D\mid z_0)
+={}&\sum_{i=1}^N\log p(x_i\mid z(t_i))\\
+&+\sum_{i=1}^N\log\lambda(t_i\mid z_0)
+-\int_0^T\lambda(t\mid z_0)\,dt.
+\end{aligned}
+\]
+Augment the latent ODE with $\dot I=\lambda(t\mid z_0)$ and $I(0)=0$.
+Then $I(T)$ approximates the intensity integral to the solver's accuracy.
 
 \end{frame}
 
 %------------------------------------------------
 \begin{frame}
 \frametitle{Function Encoders with Neural ODEs}
+\small
 
-\textbf{Goal:} Transfer learned dynamics to new systems without gradient updates
+Suppose demonstration states and velocities describe an unknown vector field $v(z,t)$.
+Represent it in the span of learned vector-valued functions,
+\[
+v(z,t)\approx\sum_{i=1}^K\alpha_i f_i(z,t).
+\]
+Every $f_i$ is evaluated at the same state $z$ and time $t$.
+After fitting $\alpha$, integrate the combined field,
+\[
+\dot z=\sum_{i=1}^K\alpha_i f_i(z,t).
+\]
 
-\vspace{0.3cm}
-
-\textbf{Approach:} Learn a basis of dynamics
-\begin{enumerate}
-    \item Learn $K$ basis ODEs: $\frac{dz_i}{dt} = f_i(z_i, t)$ for $i = 1, \ldots, K$
-    \item For new system: encode demonstrations $\to$ coefficients $\alpha_i$
-    \item Predict: $\frac{dz}{dt} = \sum_{i=1}^K \alpha_i f_i(z, t)$
-\end{enumerate}
-
-\vspace{0.3cm}
-
-\textbf{Key Idea:} Treat dynamics as vectors in a Hilbert space
-
-Any trajectory $x(z, t)$ can be represented as: $x \approx \sum_{i=1}^K \alpha_i \phi_i$
-
-\vspace{0.3cm}
-
-\begin{alertblock}{Zero-Shot Transfer}
-Compute coefficients $\alpha_i$ from demonstrations without any gradient updates!
-\end{alertblock}
-
-\note[item]{
-\textbf{The Big Picture:} This is a fundamentally different approach to transfer learning. Instead of fine-tuning a model for each new task, we learn a \emph{dictionary of dynamics} that can be combined to represent new systems.
-
-\textbf{Analogy to Fourier Series:} Any periodic function can be written as $f(x) = \sum_k a_k \sin(kx) + b_k \cos(kx)$. The sine and cosine functions form a basis. Given any function $f$, we can compute coefficients $a_k, b_k$ via integrals (inner products). We're doing the same thing, but with dynamical systems instead of functions!
-
-\textbf{Why Neural ODEs?} Each basis element $\phi_i$ is itself a Neural ODE with dynamics $f_i$. During training, we learn multiple Neural ODEs simultaneously (like learning both sines and cosines). The training objective encourages the basis to span a diverse space of dynamics.
-
-\textbf{Training Phase:}
-\begin{itemize}
-\item Train on multiple dynamical systems (e.g., different robot configurations, different physical parameters)
-\item Each system has multiple demonstration trajectories
-\item Learn basis functions $\phi_1, \ldots, \phi_K$ that can represent all training systems as linear combinations
-\end{itemize}
-
-\textbf{Test Phase (Zero-Shot):}
-\begin{itemize}
-\item Given a NEW system (never seen during training)
-\item Observe a few demonstration trajectories
-\item Compute coefficients $\alpha_i$ to represent the new system
-\item Make predictions using $\sum \alpha_i \phi_i$
-\end{itemize}
-
-The key is: computing coefficients is fast (no training), but they can represent complex dynamics!
-}
-
+\begin{block}{Scope of the approximation}
+A finite span represents a restricted family of vector fields.
+Its coefficients depend on the sampled states, times, and chosen inner product.
+A linear combination of vector fields generally does not produce the same combination of their trajectories.
+\end{block}
 
 \end{frame}
 
 %------------------------------------------------
 \begin{frame}
 \frametitle{Function Encoder: Implementation Details}
+\small
 
-\textbf{Computing Demonstration Velocity:} Given demonstration points $\{(t_j, z_j)\}$:
+For $M$ velocity samples $(z_j,t_j,v_j)$, finite differences within each trajectory give an estimate,
+\[
+v_j\approx\frac{z_{j+1}-z_j}{t_{j+1}-t_j}.
+\]
+Define the empirical Gram matrix and projections,
+\[
+G_{i\ell}=\frac1M\sum_{j=1}^M f_i(z_j,t_j)^Tf_\ell(z_j,t_j),
+\qquad
+b_i=\frac1M\sum_{j=1}^M f_i(z_j,t_j)^Tv_j.
+\]
+The least-squares coefficients satisfy $G\alpha=b$.
+For ridge regularization, solve $(G+\rho I)\alpha=b$ with $\rho\geq0$.
 
-\begin{itemize}
-    \item \textbf{Direct differentiation:} If demonstration is a continuous function, compute $\frac{dz}{dt}$ numerically
-    \item \textbf{Finite differences:} For discrete observations: $v(t_j) \approx \frac{z_{j+1} - z_j}{t_{j+1} - t_j}$
-\end{itemize}
-
-\vspace{0.3cm}
-
-\textbf{Inner Product Formula:}
-\begin{equation}
-\alpha_i = \mathbb{E}_{t \sim \mathcal{U}[0, T], z \sim z_i(t)}[\underbrace{v_{\text{demo}}(z, t)}_{\text{demo velocity}} \cdot \underbrace{f_i(z, t)}_{\text{basis velocity}}]
-\end{equation}
-
-\vspace{0.3cm}
-
-\textbf{Key Properties:}
-\begin{itemize}
-    \item $\alpha_i > 0$: demonstration aligns with basis $i$
-    \item $\alpha_i < 0$: demonstration opposes basis $i$
-    \item $|\alpha_i|$ large: basis $i$ is important for this system
-\end{itemize}
-
+\begin{block}{When inner products are the coefficients}
+The formula $\alpha_i=b_i$ requires an orthonormal basis, $G=I$, with $\rho=0$.
+Correlated basis fields require the Gram solve or a pseudoinverse.
+Noisy velocity estimates and insufficiently varied demonstrations can make the fit inaccurate.
+\end{block}
 
 \end{frame}
 
 %------------------------------------------------
 \begin{frame}
 \frametitle{Extensions}
+\small
 
-\begin{block}{Augmented Neural ODEs}
-Add extra dimensions to avoid topological constraints
+\begin{block}{Augmented neural ODEs}
+Additional state dimensions can relax restrictions on maps obtained by projecting an ODE flow.
 \end{block}
-
-\begin{block}{Second-order Neural ODEs}
-Include acceleration: $\frac{d^2h}{dt^2} = f(h, \frac{dh}{dt}, t)$
+\begin{block}{Second-order dynamics}
+An acceleration model $\ddot h=f(h,\dot h,t)$ is a first-order system in $(h,\dot h)$.
 \end{block}
-
-\begin{block}{Stochastic Differential Equations (SDEs)}
-Add noise for uncertainty: $dh = f(h, t)dt + g(h, t)dW$
+\begin{block}{Stochastic dynamics}
+An SDE uses $dh=f(h,t)\,dt+g(h,t)\,dW_t$ to model stochastic evolution.
 \end{block}
-
-\begin{block}{Hamiltonian Neural Networks}
-Preserve energy and symplectic structure
+\begin{block}{Hamiltonian dynamics}
+For an autonomous smooth Hamiltonian $H$, the exact canonical flow preserves $H$ and is symplectic.
+A generic numerical solver need not preserve either property.
 \end{block}
-
 
 \end{frame}
 
@@ -1314,9 +1178,7 @@ Preserve energy and symplectic structure
 \begin{frame}
 \frametitle{Practical Tip: Neural ODEs + Interpretable Models}
 
-\textbf{Problem:} Neural ODEs are powerful but not interpretable
-
-$f(x, t, \theta)$ is a black-box neural network -- can't extract equations!
+The learned vector field can provide predictions without identifying a compact governing equation.
 
 \vspace{0.5cm}
 
@@ -1330,10 +1192,10 @@ $f(x, t, \theta)$ is a black-box neural network -- can't extract equations!
 
 \vspace{0.5cm}
 
-\begin{block}{Best of Both Worlds}
-Neural ODE: handles irregular data, noise robust, accurate
-
-SINDy/Symbolic: gives interpretable equations like $\dot{x} = \mu x - x^3$
+\begin{block}{Validate the discovered equation}
+Synthetic trajectories inherit errors and biases from the learned vector field.
+SINDy or symbolic regression can propose equations such as $\dot{x}=\mu x-x^3$.
+Check those equations against independent observations and physical constraints.
 \end{block}
 
 
@@ -1343,26 +1205,19 @@ SINDy/Symbolic: gives interpretable equations like $\dot{x} = \mu x - x^3$
 \begin{frame}
 \frametitle{Summary}
 
-\begin{block}{Key Takeaways}
-\begin{enumerate}
-    \item Neural ODEs = continuous-depth neural networks
-    \item ResNets are crude Euler integration; Neural ODEs use better solvers
-    \item Adjoint method enables $\mathcal{O}(1)$ memory training via autodiff
-    \item Works with irregular time series (unlike ResNets/RNNs)
-    \item Can bake in physical structure (Hamiltonian, Lagrangian, symplectic)
-    \item Applications: classification, time series, generative models, physics
-\end{enumerate}
+\begin{itemize}
+\item Neural ODEs parameterize a vector field and use a solver to approximate its flow.
+\item A residual block has an Euler interpretation when its increment and step size agree.
+\item The continuous adjoint gives terminal-loss gradients through a backward differential equation.
+\item Trajectory losses require adjoint jumps at observation times.
+\item Memory savings depend on state reconstruction and checkpointing.
+\item Numerical state and gradient errors require separate checks.
+\end{itemize}
+
+\begin{block}{Object and method}
+Training learns dynamics from observed trajectories by minimizing a data loss.
+The numerical solver and differentiation method both affect the resulting computation.
 \end{block}
-
-\vspace{0.3cm}
-
-\begin{block}{The Big Idea}
-Learn the \textbf{vector field} (continuous dynamics), not discrete transformations
-\end{block}
-
-\vspace{0.3cm}
-
-\textbf{Key advantage:} Leverage 300+ years of ODE theory and numerical methods!
 
 \end{frame}
 
