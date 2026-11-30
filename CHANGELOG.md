@@ -4,6 +4,7 @@
 
 ### Added
 
+- Add `docs/08-neural-ode/adjoint-methods-worked-examples.ipynb` with embedded diagrams and verification code, and link it from the Adjoint navigation entry. Six reproducible SVG figures show the room network, direct and adjoint solves, constraint geometry, discrete and continuous source gradients, and signed conductivity sensitivities. The figure script checks the worked values and all 121 plotted conductivity derivatives against finite differences.
 - Add `docs/05-fno/poll-fno.txt` and `poll-fno-answers.txt` in the DeepONet poll format. The eight questions cover learned multipliers, heat-mode decay, phase, global spatial influence, heterogeneous linear diffusion, channel mixing, nonlinear mode creation, and resolution transfer, with separate explanations and lesson references.
 - Add `docs/05-fno/fno-intuition.ipynb`, now 15 cells, that develops Fourier operators through heat flow, shape-preserving sine modes, Fourier coordinates, known spectral multipliers, and multipliers learned from field pairs. Introduce nonlinear mode coupling and the pseudospectral connection only after the linear example.
 - Add `docs/05-fno/heat-mode-explorer.html`, a shared interactive display of the temperature field, its individual sine components, and their amplitudes. Playback, a time slider, and selectable initial fields support the first four sections without changing the example.
@@ -29,10 +30,12 @@
 
 ### Changed
 
+- Rework the adjoint Markdown lesson around the supplied room-conductance and rod-source examples. Derive direct sensitivities before the adjoint, retain the constraint geometry, explain parameter updates and nonuniqueness, and distinguish source, conductance, and conductivity gradients. Provide a script to build the companion notebook without executing it.
 - Combine `docs/05-fno/fno-spectral-methods.ipynb` into a continuous lesson from a temperature field and its waves through the heat amplitude ODE, the Fourier solver, a fitted multiplier, Burgers mode interactions, and the full FNO block. Expand the derivations, add the complex least-squares multiplier fit, and place the CNN comparison and physical-structure extensions after the main construction. Place each graph beside its explanation, introduce the solution-operator map with the field-pair fit, and move the abstract generator discussion to the final extension. Preserve all code cells in their dependency order, saved figures, numerical outputs, and execution records. Update the FNO poll references to the revised sections.
 
 ### Fixed
 
+- Use the convention `L = J - lambda^T R` consistently in the adjoint lesson, correcting the source-gradient signs and the integration-by-parts boundary argument. Distinguish the state-stationarity condition used to select the adjoint from parameter optimality, and qualify the linear-solve count for scalar objectives.
 - Clarify the periodic boundary conditions and constant-coefficient assumptions in `docs/05-fno/fno-spectral-methods.ipynb`. Identify the variable-diffusivity example's spatial Fourier matrix as tridiagonal and distinguish quadratic Burgers interactions from general nonlinear dynamics. Correct the Nyquist amplitude scaling for even grids, shorten repeated explanations, and remove rhetorical phrasing while preserving the recorded figures and numerical outputs.
 - Sample a periodic interval without a duplicate endpoint and use a symmetric frequency mask for the Fourier truncation demonstrations in the existing FNO lesson and exercise notebooks.
 - Relabel slide 15's center-5 kernel as sharpening in the supplied local CNN deck. Its weights sum to one and preserve constants.

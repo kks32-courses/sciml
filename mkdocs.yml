@@ -181,7 +181,7 @@ nav:
     - SINDy Exercise: 07-sindy/07-sindy-exercise.ipynb
   - Neural ODE:
     - Neural ODE: 08-neural-ode/neural-ode.ipynb
-    - Adjoint: 08-neural-ode/constrained_optimization_adjoint_methods.md
+    - Adjoint: 08-neural-ode/adjoint-methods-worked-examples.ipynb
     - Latent ODE: 08-neural-ode/latent-ode.ipynb
     - Van Der Pol with Function Encoder: 08-neural-ode/vanderpol-function-encoder.ipynb
   - Bayesian SciML:
